@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import '../../pipeline/audio_decision.dart';
-import '../../pipeline/clock.dart';
-import '../../pipeline/stages.dart';
-import '../../store/files.dart';
-import '../transport.dart';
+import 'package:live_translator/pipeline/audio_decision.dart';
+import 'package:live_translator/pipeline/clock.dart';
+import 'package:live_translator/pipeline/stages.dart';
+import 'package:live_translator/store/files.dart';
+import 'package:live_translator/providers/transport.dart';
 
 /// Opt-in only. The caller owns the HTTP client and supplies a credential for the Decisions API.
 class ClefOmniDecision implements AudioDecision {

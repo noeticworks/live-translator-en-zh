@@ -255,6 +255,28 @@ void main() {
     expect(server.connections, hasLength(2));
   });
 
+  test('after the network broke the next request has a connection of its own, and what runs is not cut', () async {
+    expect(await translate('One'), translation);
+    expect(await until(() => http.bodiesEnded == 1), isTrue);
+    final running = translate('slow'); // over the first connection
+    expect(await until(() => server.seen.length == 2), isTrue);
+    http.io.renew();
+    expect(await translate('Three'), translation);
+    expect(await running, translation);
+    expect(server.seen[1].port, server.seen.first.port);
+    expect(server.seen.last.port, isNot(server.seen.first.port));
+  });
+
+  test('a request that was still connecting when the network broke goes out over the new client', () async {
+    for (var turns = 0; turns < 12; turns++) {
+      final running = translate('One');
+      for (var i = 0; i < turns; i++) { await Future<void>.value(); }
+      http.io.renew();
+      expect(await running, translation, reason: 'after $turns turns');
+      http.io.renew(); // so the next one has to connect as well
+    }
+  });
+
   test('an abandoned answer is read out, and its connection carries the next request', () async {
     await abandon(mt.translate(request('slow')));
     expect(await until(() => http.bodiesEnded == 1), isTrue, reason: 'the rest of the answer has come and been read');

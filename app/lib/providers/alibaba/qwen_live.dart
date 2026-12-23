@@ -17,7 +17,7 @@ String qwenStockVoiceName(String voice) => voice.trim().isEmpty ? qwenStockVoice
 
 /// One target language on Qwen's realtime protocol. The two directions use independent server item IDs,
 /// but both timelines refer to the same microphone recording.
-class QwenLiveSocket extends AsrSocketConnection implements LiveDirectionSocket, SentCursorConnection {
+class QwenLiveSocket extends AsrSocketConnection<AlibabaEndpoint> implements LiveDirectionSocket, SentCursorConnection {
   QwenLiveSocket._(super.socket, super.endpoint, super.firstSample, this.sourceLang, this.bridge,
       this.voice, this._glossary, this.silenceMs) : _lastEnd = firstSample;
 
@@ -41,7 +41,6 @@ class QwenLiveSocket extends AsrSocketConnection implements LiveDirectionSocket,
   }
 
   final Lang sourceLang;
-  Lang get targetLang => sourceLang.other;
   final SpeechToSpeechBridge bridge;
   final QwenVoice voice;
   Map<String, String> _glossary;

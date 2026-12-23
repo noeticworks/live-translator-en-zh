@@ -61,7 +61,7 @@ String randomTaskId() {
   return List.generate(32, (_) => r.nextInt(16).toRadixString(16)).join();
 }
 
-class _TaskConnection extends AsrSocketConnection {
+class _TaskConnection extends AsrSocketConnection<AlibabaEndpoint> {
   _TaskConnection(this.owner, WireSocket socket, int firstSample, this.taskId)
       : super(socket, owner.endpoint, firstSample);
 

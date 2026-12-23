@@ -72,7 +72,8 @@ class _PartialDisk extends FileOps {
 
 void main() {
   test('new and legacy settings select Qwen and Instant, and forget the old chain models', () {
-    expect(EngineChoice.values.map((e) => e.id), ['qwen_live', 'gemini4_live', 'openrouter_text', 'offline_demo']);
+    expect(EngineChoice.values.map((e) => e.id), ['qwen_live', 'gemini4_live', 'openrouter_live', 'openrouter_text',
+        'offline_demo']);
     for (final settings in [const AppSettings(), AppSettings.fromJson({}), AppSettings.fromJson({
       'engine': 'alibaba_chain', 'recognizer': 3, 'translator': [], 'voice': 'Ethan',
     })]) {
@@ -92,7 +93,8 @@ void main() {
     await t.pumpWidget(LiveTranslatorApp(controller: c));
     expect(c.directionFilter, DirectionFilter.both);
     for (final (engine, provider) in [(EngineChoice.qwenLive, 'Alibaba Model Studio'),
-        (EngineChoice.gemini4Live, 'Google AI Studio'), (EngineChoice.openrouterText, 'OpenRouter')]) {
+        (EngineChoice.gemini4Live, 'Google AI Studio'), (EngineChoice.openrouterLive, 'OpenRouter'),
+        (EngineChoice.openrouterText, 'OpenRouter')]) {
       c.setEngine(engine);
       await t.pump();
       await press(t, keyed('start-stop'));

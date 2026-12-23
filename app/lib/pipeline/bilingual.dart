@@ -95,11 +95,7 @@ double _spokenUnits(String text) {
   return math.max(1.0, 1.35 * _word.allMatches(text).length + units);
 }
 
-/// Absolute sample boundaries, including both ends. Adjacent clauses share a single boundary.
-/// An impossibly short hearing stays on one card.
-List<int> splitBilingualCuts(List<BilingualPart> parts, int startSample, int endSample, Uint8List pcm16k) =>
-    splitBilingualAudio(parts, startSample, endSample, pcm16k).cuts;
-
+/// Absolute sample boundaries, including both ends; adjacent clauses share one. A very short hearing stays on one card.
 /// Voice identification needs a real pause at every boundary. Text estimates still suffice for separate cards.
 ({List<int> cuts, bool acoustic}) splitBilingualAudio(List<BilingualPart> parts, int startSample, int endSample,
     Uint8List pcm16k) {

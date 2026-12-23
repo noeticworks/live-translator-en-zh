@@ -11,6 +11,7 @@ Designed for long, natural conversations that do not stall or silently drop turn
 - **Multi-engine BYOK architecture (no backend server required):**
   - **Qwen 3.8 LiveTranslate** (Alibaba Model Studio — default; low-latency direct speech-to-speech).
   - **Gemini 4 Live Translate** (Google AI Studio — **experimental**: it opens two live connections and needs a steady upload of about 100 KB/s to Google; on a slow route many sentences time out).
+  - **OpenRouter Live** (one key, three models that you choose separately: a live listener, a translator and a fast voice; any other OpenRouter model id can be typed in. **Experimental**: OpenRouter's live connection is an alpha service, and this engine has only been tried with synthetic clips).
   - **OpenRouter Transcription** (text-only mode with configurable STT and translation models).
   - **Offline Demo** (silent scripted conversation — works out of the box with no API key or microphone).
 - **Conversation-first audio routing:**
@@ -22,7 +23,7 @@ Designed for long, natural conversations that do not stall or silently drop turn
   - **On-device figure check** catches mismatched numbers/prices/times between heard speech and translation.
   - **On-device multi-speaker voice ID** (`Speaker A / B / ...`, editable labels, overlap indicator `2+ voices`) — local acoustic features only, never used for voice cloning.
   - **Live read-only History & search**, Markdown export, and custom **Glossary** for names and domain terms.
-  - **Compact & thoroughly tested:** ~17k lines of Dart across `app/lib`, backed by 1,380+ deterministic fake-clock tests and native C++ mixer property tests.
+  - **Compact & thoroughly tested:** ~18k lines of Dart across `app/lib`, backed by 1,400+ deterministic fake-clock tests and native C++ mixer property tests.
 
 ---
 

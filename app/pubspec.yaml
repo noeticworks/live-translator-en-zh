@@ -2,7 +2,7 @@ name: live_translator
 description: "Live Translator: English <-> Mandarin with one listener for both languages."
 publish_to: 'none'
 
-version: 0.7.0+29
+version: 0.8.0+30
 
 environment:
   sdk: ^3.12.2

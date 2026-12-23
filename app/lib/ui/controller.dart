@@ -22,6 +22,7 @@ import '../providers/alibaba/qwen_live.dart';
 import '../providers/alibaba/qwen_live_set.dart';
 import '../providers/call_stages.dart';
 import '../providers/google/gemini_live.dart';
+import '../providers/openrouter/openrouter_models.dart';
 import '../providers/paired_live.dart';
 import '../store/files.dart';
 import '../store/history.dart';
@@ -32,7 +33,7 @@ import 'controller_history.dart';
 export '../providers/call_stages.dart';
 export 'controller_history.dart' show sentenceSearchText;
 
-const String appVersion = '0.7.0+29';
+const String appVersion = '0.8.0+30';
 
 class _Signal extends ChangeNotifier {
   void emit() => notifyListeners();
@@ -159,7 +160,10 @@ class AppController extends ChangeNotifier {
     EngineChoice.offlineDemo => 'No network, no sound',
     EngineChoice.qwenLive => '$qwenLiveModel · ${keys.region}',
     EngineChoice.gemini4Live => '$geminiLiveModel · global',
-    EngineChoice.openrouterText => '${settings.openrouterSttModel} + ${settings.openrouterTranslatorModel} · text only',
+    EngineChoice.openrouterLive => [settings.openrouterListener, settings.openrouterTranslatorModel,
+        settings.openrouterVoice].map(OpenRouterTextModels.wire).join(' + '),
+    EngineChoice.openrouterText => '${settings.openrouterSttModel} + '
+        '${OpenRouterTextModels.wire(settings.openrouterTranslatorModel)} · text only',
   };
 
   ({String title, String detail}) get engineInfo {
@@ -173,7 +177,7 @@ class AppController extends ChangeNotifier {
     final name = switch (settings.engine) {
       EngineChoice.qwenLive => 'an Alibaba Model Studio',
       EngineChoice.gemini4Live => 'a Google AI Studio',
-      EngineChoice.openrouterText => 'an OpenRouter',
+      EngineChoice.openrouterLive || EngineChoice.openrouterText => 'an OpenRouter',
       EngineChoice.offlineDemo => '',
     };
     return 'Add $name API key in Settings > Keys to use ${settings.engine.title}.';
@@ -336,8 +340,6 @@ class AppController extends ChangeNotifier {
   String? setEngine(EngineChoice engine) => saveSettings(settings.copyWith(engine: engine));
   String? setCloneSelfEnToZh(bool enabled) => saveSettings(settings.copyWith(
       cloneSelfEnToZh: enabled, useEnrolledQwenVoice: enabled, copySelfOnGemini: enabled));
-  String? setCloneFrequency(String frequency) =>
-      saveSettings(settings.copyWith(cloneFrequency: frequency == 'always' ? 'always' : 'once'));
 
   void setOtherSpeakerConsent(bool enabled) {
     if (enabled && !canGrantOtherConsent || _otherSpeakerConsent == enabled) return;
@@ -434,7 +436,6 @@ class AppController extends ChangeNotifier {
   File get deviceCheckFile => _deviceChecks.deviceCheckFile;
   Future<Map<String, Object?>?> checkDevices() => busy ? Future.value() : _deviceChecks.checkDevices(_ended);
 
-  String? get activeCallId => _historyOps.activeSessionId;
   int get unsavedLines => _historyOps.unsavedLines;
   Future<int> readRecordingStorageBytes() => _historyOps.readRecordingStorageBytes();
   List<CallSummary> listCalls() => _historyOps.listCalls();

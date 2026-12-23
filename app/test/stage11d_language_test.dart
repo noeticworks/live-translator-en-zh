@@ -23,7 +23,6 @@ import 'package:live_translator/providers/alibaba/alibaba.dart';
 import 'package:live_translator/providers/alibaba/qwen_asr_flash.dart';
 import 'package:live_translator/providers/alibaba/qwen_fallback.dart';
 import 'package:live_translator/providers/alibaba/qwen_live_set.dart';
-import 'package:live_translator/providers/openrouter/clef_decision.dart';
 import 'package:live_translator/providers/openrouter/openrouter_set.dart';
 import 'package:live_translator/providers/openrouter/utterance_segmenter.dart';
 import 'package:live_translator/providers/speech_to_speech.dart';
@@ -34,6 +33,7 @@ import 'package:live_translator/ui/turn_presentation.dart';
 
 import 'fakes/call_check.dart' show runPlan;
 import 'fakes/call_plan.dart';
+import 'fakes/clef_decision.dart';
 import 'fakes/fake_wire.dart';
 import 'fakes/harness.dart' show FakeAudio, FakeClock, FakeMic, MemoryJournal;
 import 'fakes/json_map.dart';
@@ -44,6 +44,9 @@ const _mixed = 'Can we meet at three? 可以啊，没问题。';
 const _reverse = '我觉得这个方案不错。 What do you think about the price?';
 const _clean = 'I am ready now 我们现在出发吧';
 const _directions = 'Is it far? 不远，走路五分钟就到了。';
+
+List<int> _cuts(List<BilingualPart> parts, int start, int end, Uint8List pcm16k) =>
+    splitBilingualAudio(parts, start, end, pcm16k).cuts;
 
 Uint8List _pcm(int ms, [int level = 1800]) {
   final data = ByteData(ms * 32);
@@ -629,14 +632,14 @@ void main() {
   test('spoken units set the cut with steady speech, silence or an incomplete ring slice', () {
     final parts = splitBilingualTurn(_reverse);
     for (final pcm in [_pcm(4500), _pcm(4500, 0), Uint8List(0)]) {
-      final cuts = splitBilingualCuts(parts, 16000, 88000, pcm);
+      final cuts = _cuts(parts, 16000, 88000, pcm);
       expect(cuts, [16000, 51122, 88000]); // 20/41 of 72000 samples after the start.
     }
     // Three Han, three English words and one digit run, then three Han. All cuts use the original span.
     final three = splitBilingualTurn('可以啊。 I am ready 12345? 我可以。');
-    expect(splitBilingualCuts(three, 100, 11150, Uint8List(0)), [100, 3100, 8150, 11150]);
-    expect(splitBilingualCuts(three, 100, 103, Uint8List(0)), [100, 101, 102, 103]);
-    expect(splitBilingualCuts(three, 100, 102, Uint8List(0)), [100, 102]);
+    expect(_cuts(three, 100, 11150, Uint8List(0)), [100, 3100, 8150, 11150]);
+    expect(_cuts(three, 100, 103, Uint8List(0)), [100, 101, 102, 103]);
+    expect(_cuts(three, 100, 102, Uint8List(0)), [100, 102]);
   });
 
   test('History Heard cuts between the two tones at the center of the 2.0 to 2.3 second pause', () => fakeAsync((a) {
@@ -666,7 +669,7 @@ void main() {
       final pcm = _pcm(3500, 2000)
         ..setRange(1700 * 32, 2100 * 32, _pcm(400, 30))
         ..setRange(2100 * 32, 3500 * 32, _pcm(1400, level));
-      final cuts = splitBilingualCuts(splitBilingualTurn(_mixed), 0, 56000, pcm);
+      final cuts = _cuts(splitBilingualTurn(_mixed), 0, 56000, pcm);
       expect(cuts[1], inInclusiveRange(27200, 33600), reason: 'partner level $level');
       // At 500 the quiet frames span 1720 to 2080 ms. At 200 the last mixed frame is quiet too.
       expect(cuts, [0, level == 500 ? 30400 : 30720, 56000]);
@@ -712,14 +715,14 @@ void main() {
     final pcm = _pcm(3500, 2500)
       ..setRange(2000 * 32, 2400 * 32, _pcm(400, 300))
       ..setRange(2400 * 32, 3500 * 32, _pcm(1100, 1200));
-    expect(splitBilingualCuts(splitBilingualTurn(_mixed), 0, 56000, pcm), [0, 35200, 56000]);
+    expect(_cuts(splitBilingualTurn(_mixed), 0, 56000, pcm), [0, 35200, 56000]);
   });
 
   test('a silent turn gap beats a 120 ms consonant dip around the 2.58 s text estimate', () {
     final pcm = _pcm(5280, 2000)
       ..setRange(1950 * 32, 2250 * 32, _pcm(300, 25))
       ..setRange(2520 * 32, 2640 * 32, _pcm(120, 120));
-    final cuts = splitBilingualCuts(splitBilingualTurn(_reverse), 0, 84480, pcm);
+    final cuts = _cuts(splitBilingualTurn(_reverse), 0, 84480, pcm);
     expect(cuts[1], inInclusiveRange(31200, 36000));
   });
 
@@ -727,7 +730,7 @@ void main() {
     final pcm = _pcm(3650, 2000)
       ..setRange(0, 240 * 32, _pcm(240, 20))
       ..setRange(940 * 32, 1390 * 32, _pcm(450, 30));
-    final cuts = splitBilingualCuts(splitBilingualTurn(_directions), 0, 58400, pcm);
+    final cuts = _cuts(splitBilingualTurn(_directions), 0, 58400, pcm);
     expect(cuts[1], inInclusiveRange(15040, 22240));
     expect(cuts, [0, 18560, 58400]); // The ten quiet frames run from 960 to 1360 ms.
   });
@@ -737,7 +740,7 @@ void main() {
       ..setRange(880 * 32, 920 * 32, _pcm(40, 5))
       ..setRange(940 * 32, 1390 * 32, _pcm(450, 30))
       ..setRange(3150 * 32, 3650 * 32, _pcm(500, 10));
-    final cuts = splitBilingualCuts(splitBilingualTurn(_directions), 0, 58400, pcm);
+    final cuts = _cuts(splitBilingualTurn(_directions), 0, 58400, pcm);
     expect(cuts[1], inInclusiveRange(15040, 22240));
     expect(cuts, [0, 18560, 58400]);
   });
@@ -747,7 +750,7 @@ void main() {
     final pcm = _pcm(2500, 2000)
       ..setRange(1320 * 32, 1560 * 32, _pcm(240, 30))
       ..setRange(2000 * 32, 2500 * 32, _pcm(500, 10));
-    expect(splitBilingualCuts(parts, 0, 40000, pcm), [0, 23040, 40000]);
+    expect(_cuts(parts, 0, 40000, pcm), [0, 23040, 40000]);
   });
 
   test('without a sustained pause the estimate uses only active speech and keeps the clip endpoints', () {
@@ -757,7 +760,7 @@ void main() {
       ..fillRange(1600 * 32, 1640 * 32, 0)
       ..fillRange(4000 * 32, 4500 * 32, 0);
     // 9 Han and 7 English words put the boundary 20/41 of the way from sample 5120 to 64000.
-    expect(splitBilingualCuts(parts, 1000, 73000, pcm), [1000, 34842, 73000]);
+    expect(_cuts(parts, 1000, 73000, pcm), [1000, 34842, 73000]);
   });
 
   test('a pause needs two frames within the 25% median cap and a complete ring slice', () {
@@ -765,12 +768,12 @@ void main() {
     final clip = _pcm(4500, 2000);
     const estimate = [0, 35122, 72000]; // 9 Han and 7 English words.
     clip.setRange(51200, 53760, _pcm(80, 501));
-    expect(splitBilingualCuts(parts, 0, 72000, clip), estimate);
+    expect(_cuts(parts, 0, 72000, clip), estimate);
     clip.setRange(51200, 52480, _pcm(40, 500));
-    expect(splitBilingualCuts(parts, 0, 72000, clip), estimate);
+    expect(_cuts(parts, 0, 72000, clip), estimate);
     clip.setRange(52480, 53760, _pcm(40, 500));
-    expect(splitBilingualCuts(parts, 0, 72000, clip), [0, 26240, 72000]);
-    expect(splitBilingualCuts(parts, 0, 72000, Uint8List.sublistView(clip, 0, clip.length - 2)), estimate);
+    expect(_cuts(parts, 0, 72000, clip), [0, 26240, 72000]);
+    expect(_cuts(parts, 0, 72000, Uint8List.sublistView(clip, 0, clip.length - 2)), estimate);
   });
 
   test('a pause must average at most 35% of the weaker local voice on either side', () {
@@ -779,18 +782,18 @@ void main() {
       final pcm = _pcm(4500, 2000)
         ..setRange(start * 32, (start + 240) * 32, _pcm(240, 1000))
         ..setRange(1600 * 32, 1680 * 32, _pcm(80, 351));
-      expect(splitBilingualCuts(parts, 0, 72000, pcm), [0, 35122, 72000]);
+      expect(_cuts(parts, 0, 72000, pcm), [0, 35122, 72000]);
       pcm.setRange(1600 * 32, 1640 * 32, _pcm(40, 349)); // Two frames averaging exactly 350.
-      expect(splitBilingualCuts(parts, 0, 72000, pcm), [0, 26240, 72000]);
+      expect(_cuts(parts, 0, 72000, pcm), [0, 26240, 72000]);
     }
   });
 
   test('the pause search reaches 900 ms from the target', () {
     final parts = splitBilingualTurn(_reverse);
     final pcm = _pcm(4500, 2000)..fillRange(1200 * 32, 1280 * 32, 0);
-    expect(splitBilingualCuts(parts, 0, 72000, pcm), [0, 35122, 72000]);
+    expect(_cuts(parts, 0, 72000, pcm), [0, 35122, 72000]);
     pcm.fillRange(1320 * 32, 1400 * 32, 0);
-    expect(splitBilingualCuts(parts, 0, 72000, pcm), [0, 21760, 72000]);
+    expect(_cuts(parts, 0, 72000, pcm), [0, 21760, 72000]);
   });
 
   test('within a factor of two the nearer pause wins, then the longer pause on a tie', () {
@@ -799,31 +802,31 @@ void main() {
     final pcm = _pcm(4500, 2000)
       ..setRange(1960 * 32, 2120 * 32, _pcm(160, 15))
       ..setRange(2160 * 32, 2560 * 32, _pcm(400, 30));
-    expect(splitBilingualCuts(parts, 0, 72000, pcm), [0, 37760, 72000]);
+    expect(_cuts(parts, 0, 72000, pcm), [0, 37760, 72000]);
     // Both gaps are 240 ms from the 2 s target.
     final tied = _pcm(4100, 2000)
       ..fillRange(1600 * 32, 1760 * 32, 0)
       ..fillRange(2240 * 32, 2480 * 32, 0);
-    expect(splitBilingualCuts(parts, 0, 65600, tied), [0, 37760, 65600]);
+    expect(_cuts(parts, 0, 65600, tied), [0, 37760, 65600]);
   });
 
   test('short clips restrict the search to 35% of speech and keep 120 ms on either side', () {
     final pcm = _pcm(2000, 2000)..fillRange(160 * 32, 240 * 32, 0);
-    expect(splitBilingualCuts(splitBilingualTurn(_reverse), 0, 32000, pcm), [0, 15610, 32000]);
+    expect(_cuts(splitBilingualTurn(_reverse), 0, 32000, pcm), [0, 15610, 32000]);
     pcm.fillRange(280 * 32, 360 * 32, 0);
-    expect(splitBilingualCuts(splitBilingualTurn(_reverse), 0, 32000, pcm), [0, 5120, 32000]);
+    expect(_cuts(splitBilingualTurn(_reverse), 0, 32000, pcm), [0, 5120, 32000]);
     final edges = _pcm(1000, 2000)
       ..fillRange(40 * 32, 120 * 32, 0)
       ..fillRange(880 * 32, 960 * 32, 0);
     final parts = splitBilingualTurn(_directions);
-    expect(splitBilingualCuts(parts, 0, 16000, edges), [0, 4612, 16000]);
-    expect(splitBilingualCuts(parts.reversed.toList(), 0, 16000, edges), [0, 11388, 16000]);
+    expect(_cuts(parts, 0, 16000, edges), [0, 4612, 16000]);
+    expect(_cuts(parts.reversed.toList(), 0, 16000, edges), [0, 11388, 16000]);
   });
 
   test('a single long pause in overlapping search bands belongs to only the nearer boundary', () {
     final parts = splitBilingualTurn('可以啊。 I am ready. 我可以。');
     final pcm = _pcm(3000, 2000)..fillRange(1280 * 32, 1680 * 32, 0);
-    expect(splitBilingualCuts(parts, 0, 48000, pcm), [0, 23680, 33672, 48000]);
+    expect(_cuts(parts, 0, 48000, pcm), [0, 23680, 33672, 48000]);
     expect(splitBilingualAudio(parts, 0, 48000, pcm).acoustic, isFalse);
   });
 
@@ -833,7 +836,7 @@ void main() {
     pcm.setRange(28800, 32000, _pcm(100, 300)); // 900 to 1000 ms.
     pcm.fillRange(60800, 64000, 0); // 1900 to 2000 ms.
     // The first 20 ms of each pause share a frame with speech. The quiet frames center at 960 and 1960 ms.
-    expect(splitBilingualCuts(parts, 4000, 52000, pcm), [4000, 19360, 35360, 52000]);
+    expect(_cuts(parts, 4000, 52000, pcm), [4000, 19360, 35360, 52000]);
     expect(splitBilingualAudio(parts, 4000, 52000, pcm).acoustic, isTrue);
   });
 

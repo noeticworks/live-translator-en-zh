@@ -348,7 +348,8 @@ class TurnBook {
     final i = turn == null ? 0 : turns.indexOf(turn);
     if (i < 1) return null;
     final before = turns[i - 1], start = turn!.sentences.first.startSample;
-    final goesOn = before.lang == turn.lang && before.speakerLabel == turn.speakerLabel;
+    // The label comes a moment after the card; until then the speaker counts as the same.
+    final goesOn = before.lang == turn.lang && (turn.speakerLabel ?? before.speakerLabel) == before.speakerLabel;
     return goesOn && _follows(before, start) && _isFull(before, start) ? before : null;
   }
 

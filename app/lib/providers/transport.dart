@@ -140,23 +140,42 @@ abstract interface class CancellableWireHttp implements WireHttp {
   Future<WireResponse> post(Uri url, Map<String, String> headers, String body, {Future<void>? cancelled});
 }
 
+/// Idle connections can be dropped when the network broke under them: a request on a dead one waits in vain.
+abstract interface class RenewableWireHttp implements WireHttp {
+  void renew();
+}
+
 /// One HTTP client for the whole call, so its connections stay open between requests
 /// (speedup 4). It does not close an idle connection while the call runs ([keepIdle]); [close]
 /// ends them all after it. How long the service keeps an idle one is open for P1b.
-class IoHttp implements CancellableWireHttp {
+class IoHttp implements CancellableWireHttp, RenewableWireHttp {
   /// dart:io has no setting for "never": a day stands for it.
   static const Duration keepIdle = Duration(hours: 24);
 
-  final HttpClient _client = HttpClient()
-    ..connectionTimeout = const Duration(seconds: 10)
-    ..idleTimeout = keepIdle;
+  HttpClient _client = _fresh();
+  static HttpClient _fresh() => HttpClient()..connectionTimeout = const Duration(seconds: 10)..idleTimeout = keepIdle;
+
+  /// What is running goes on over the old client, which ends with it. What was still connecting starts again ([_ask]).
+  @override
+  void renew() {
+    _client.close();
+    _client = _fresh();
+  }
+
+  /// [HttpClient.close] also cancels the attempts to connect. Nothing was sent yet, so the new client makes them.
+  Future<HttpClientRequest> _ask(Future<HttpClientRequest> Function(HttpClient client) open) async {
+    while (true) {
+      final client = _client;
+      try { return await open(client); } catch (_) { if (identical(client, _client)) rethrow; }
+    }
+  }
 
   @override
   Future<WireResponse> post(Uri url, Map<String, String> headers, String body, {Future<void>? cancelled}) async {
     HttpClientRequest? waiting;
     var aborted = false;
     unawaited(cancelled?.then((_) { aborted = true; waiting?.abort(); }));
-    final req = await _client.postUrl(url);
+    final req = await _ask((c) => c.postUrl(url));
     if (aborted) {
       req.done.ignore();
       req.abort();
@@ -175,7 +194,7 @@ class IoHttp implements CancellableWireHttp {
 
   @override
   Future<int> warm(Uri url) async {
-    final req = await _client.headUrl(url);
+    final req = await _ask((c) => c.headUrl(url));
     req.followRedirects = false;
     final res = await req.close().timeout(const Duration(seconds: 10));
     await res.drain<void>();

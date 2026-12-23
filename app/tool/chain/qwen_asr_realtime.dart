@@ -59,7 +59,7 @@ class QwenAsrRealtime implements Recognizer {
 /// One connection. Each sentence is a conversation item: its start and end come with the
 /// speech_started and speech_stopped events, its live text with the transcription text events
 /// (text fixed so far plus the provisional stash) and its final with transcription.completed.
-class _QwenAsrConnection extends AsrSocketConnection {
+class _QwenAsrConnection extends AsrSocketConnection<AlibabaEndpoint> {
   _QwenAsrConnection(this.owner, WireSocket socket, int firstSample) : super(socket, owner.endpoint, firstSample);
 
   final QwenAsrRealtime owner;

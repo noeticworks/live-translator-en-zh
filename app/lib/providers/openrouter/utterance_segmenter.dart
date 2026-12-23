@@ -110,7 +110,6 @@ class UtteranceSegmenter {
   final ListQueue<double> _recentLevels = ListQueue<double>();
   final List<double> _sortedLevels = <double>[];
 
-  bool get inSpeech => _inSpeech;
   int get startSample => _frameEnd - _current.length ~/ 2;
 
   /// The room level heard now (0 before the first frame).

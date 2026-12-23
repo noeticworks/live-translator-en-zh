@@ -469,6 +469,10 @@ void main() {
 
     // A view of the newest card alone asks for the full one that it goes on from: not after a pause, not another side.
     expect([for (final t in slow.turns) slow.fullCardBefore(t)?.id], [null, 't1']);
+    slow.turns.first.sentences.first.speakerLabel = 'spk_1'; // the new card's own label is still on its way
+    expect(slow.fullCardBefore(slow.turns.last)?.id, 't1');
+    slow.turns.last.sentences.first.speakerLabel = 'spk_2';
+    expect(slow.fullCardBefore(slow.turns.last), isNull);
     // t4 holds the one sentence moved on by the late one, so t2 does not go on from a full card.
     expect([for (final t in b.turns) b.fullCardBefore(t)?.id], [null, 't1', null, 't2']);
     final paused = TurnBook()..samples = SampleClock(SystemClock());

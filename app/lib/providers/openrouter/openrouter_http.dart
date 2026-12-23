@@ -1,13 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show HandshakeException, SocketException, WebSocketException;
 import 'dart:typed_data';
 
 import '../../config/keys.dart';
 import '../../pipeline/stages.dart';
+import '../live_socket.dart';
 import '../transport.dart';
 
 /// One HTTP client for the conversation. Each model request has a wall-clock bound, including its body.
-class OpenRouterHttp {
+class OpenRouterHttp implements RedactingEndpoint {
   OpenRouterHttp(Keys keys, this._http) : _key = keys.openrouterApiKey.trim(), _secrets = keys.secretValues;
 
   final WireHttp _http;
@@ -22,10 +24,38 @@ class OpenRouterHttp {
 
   String clean(Object error) => redactSecrets('$error', keys: _secrets);
 
-  Exception error(Object e) => e is Refusal ? Refusal(clean(e)) : ProviderError(clean(e));
+  @override
+  String redact(Object? text) => clean('$text');
+
+  /// Opens a live connection to [model]. The live service is an alpha at OpenRouter (December 2026): 30 minutes a
+  /// connection and 20 new connections a minute.
+  Future<WireSocket> dial(String model, Map<String, String> options, SocketOpener? open) {
+    if (_closed) throw error('OpenRouter connection closed');
+    return openSocket(Uri(scheme: 'wss', host: 'openrouter.ai', path: '/api/alpha/realtime',
+        queryParameters: {'model': model, ...options}), {'Authorization': 'Bearer $_key'}, open: open);
+  }
+
+  static bool networkDown(Object e) => e is SocketException || e is HandshakeException || e is TimeoutException;
+
+  /// The error of a failed [dial]. Only a refused key ends the conversation. Each live connection reserves $0.50 until
+  /// the one before it is settled, so a 402 here can pass; an empty account shows in the backup's own request.
+  Exception dialError(Object e) => switch (e is WebSocketException ? e.httpStatusCode : null) {
+    null => error(e),
+    401 => failure(401, ''),
+    final status => ProviderError('OpenRouter did not open the live connection (HTTP $status).', status: status),
+  };
+
+  /// The network broke: the next request opens a connection of its own.
+  void renew() { if (_http case final RenewableWireHttp http when !_closed) http.renew(); }
+
+  Exception error(Object e) => switch (e) {
+    Refusal() => Refusal(clean(e)),
+    ProviderError() => ProviderError(clean(e.message), code: e.code, status: e.status),
+    _ => ProviderError(clean(e)),
+  };
 
   Exception failure(int status, String body) {
-    final safe = clean(body);
+    final safe = clean(asMap(decodeObject(body)?['error'])?['message'] ?? body); // the rest names the account
     if (status == 401) return Refusal(clean('OpenRouter refused the key (HTTP 401). Check it in Settings > Keys.'));
     if (status == 402 || status == 403 && safe.toLowerCase().contains('limit')) {
       return Refusal(clean('OpenRouter credit or the key’s spending limit is exhausted (HTTP $status).'));
@@ -48,8 +78,9 @@ class OpenRouterHttp {
     StreamSubscription<List<int>>? body;
     Timer? timer;
     late void Function() abort;
-    void end([Object? problem]) {
+    void end([Object? problem, bool broke = false]) {
       if (out.isClosed) return;
+      if (broke) renew();
       _active.remove(abort);
       timer?.cancel();
       cancelled.complete();
@@ -62,7 +93,7 @@ class OpenRouterHttp {
     out.onListen = () async {
       if (_closed) return abort();
       _active.add(abort);
-      timer = Timer(timeout, () => end('OpenRouter request timed out'));
+      timer = Timer(timeout, () => end('OpenRouter request timed out', true));
       try {
         final url = Uri.https('openrouter.ai', '/api/v1/$path'), payload = jsonEncode(json);
         final headers = {
@@ -85,12 +116,12 @@ class OpenRouterHttp {
           } else if (message.length < 8192) {
             message.add(chunk.take(8192 - message.length).toList());
           }
-        }, onError: end, onDone: () {
+        }, onError: (Object e) => end(e, true), onDone: () {
           body = null;
           end(failed ? failure(response.status, utf8.decode(message.takeBytes(), allowMalformed: true)) : null);
         });
       } catch (e) {
-        end(e);
+        end(e, true);
       }
     };
     out.onCancel = end;

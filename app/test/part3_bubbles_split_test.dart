@@ -13,6 +13,7 @@ import 'package:live_translator/ui/live_view.dart';
 import 'package:live_translator/ui/partner_view.dart';
 import 'package:live_translator/ui/theme.dart';
 import 'package:live_translator/ui/transcript_views.dart';
+import 'package:live_translator/ui/turn_presentation.dart';
 
 import 'app_smoke_test.dart' show wait;
 import 'fakes/harness.dart' show FakeMic, FakeRecognizer, FakeTranslator, FakeVoice, MemoryJournal, Utterance;
@@ -553,14 +554,17 @@ void main() {
     final last = s.book.turns.single.sentences.last;
     add(s.book, Lang.en, 'Line 11.', '第11句。');
     expect(s.book.turns.map((t) => t.sentences.length), [10, 1]);
-    last.translation = '第10句晚到。'; // its translation comes after the next card has opened
+    last..translation = '第10句晚到。' // its translation comes after the next card has opened
+        ..figures = checkFigures('We need 500.', '我们要50。');
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: SplitView(session: s))));
     final half = keyed('split-partner-half');
     expect(inside(half, find.textContaining('第10句晚到。', findRichText: true)), findsOneWidget);
     expect(inside(half, find.textContaining('第11句。', findRichText: true)), findsOneWidget);
+    expect(inside(half, find.text(figuresWarning)), findsOneWidget);
 
     await tester.pumpWidget(MaterialApp(home: PartnerView(controller: c)));
     expect(tester.widget<Text>(keyed('partner-before')).data, contains('第10句晚到。'));
     expect(find.text('第11句。'), findsOneWidget);
+    expect(find.text(TurnMark.figures.partnerWarning!), findsOneWidget);
   });
 }

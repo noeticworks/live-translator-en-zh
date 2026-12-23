@@ -312,8 +312,9 @@ class TranslationRun {
 }
 
 /// Speedup 2: a translation started on live text that has held still for [Speedups.stableMs].
-/// The sentence's final takes it only if the text and language are the same and it has not
-/// failed; otherwise it is dropped before anything shows.
+/// The sentence's final takes it only if the words and language are the same and it has not
+/// failed; otherwise it is dropped before anything shows. The final may add its end mark, and in a
+/// sentence without figures or a negation it may move a comma ("不，要" is not "不要").
 class EarlyTranslations {
   EarlyTranslations(this.speedups, {required this.start, required this.trace});
 
@@ -347,7 +348,17 @@ class EarlyTranslations {
     });
   }
 
-  /// The sentence's final: the early translation if it is of exactly [text] in [lang].
+  static final RegExp _end = RegExp(r'[\s，。,.…]+$'), _pauses = RegExp(r'[\s，。、；;….,:]+');
+  static final RegExp _exact = RegExp(r"[\d〇零一二两三四五六七八九十百千万亿不没别未无非否勿莫]|n['’]t\b|"
+      r'\b(no|not|never|nor|none|cannot|\w+teen|\w+ty|one|two|three|four|five|six|seven|eight|nine|ten|hundred|'
+      r'thousand|million)\b', caseSensitive: false);
+  static final RegExp _hanGap = RegExp(r'(?<=[㐀-鿿]) | (?=[㐀-鿿])'); // "nowhere" is not "now here"
+  static String _words(String text) {
+    final whole = text.toLowerCase().replaceAll('？', '?').replaceFirst(_end, '').trim();
+    return _exact.hasMatch(whole) ? whole : whole.replaceAll(_pauses, ' ').replaceAll(_hanGap, '');
+  }
+
+  /// The sentence's final: the early translation if it is of the same words as [text] in [lang].
   TranslationRun? take(String text, Lang lang) {
     _timer?.cancel();
     _timer = null;
@@ -356,7 +367,7 @@ class EarlyTranslations {
     final run = _run;
     final runFor = _runFor;
     if (run == null || runFor == null) return null;
-    final same = runFor.text.trim() == text && runFor.lang == lang;
+    final same = _words(runFor.text) == _words(text) && runFor.lang == lang;
     if (same && (run.outcome == null || run.outcome == 'ok')) {
       _run = null;
       return run;

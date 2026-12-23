@@ -113,7 +113,8 @@ class SplitView extends StatelessWidget {
 
     Widget half(Lang lang) {
       final turn = lang == Lang.en ? en : zh;
-      final before = book?.fullCardBefore(turn), warn = turn?.figuresDiffer == true;
+      final before = book?.fullCardBefore(turn);
+      final warn = turn?.figuresDiffer == true || before?.figuresDiffer == true;
       final live = partial?.lang == lang ? partial?.text : null;
       final forPartner = lang == Lang.en;
       final accent = forPartner ? skin.accentThem : skin.accentYou;

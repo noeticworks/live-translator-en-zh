@@ -86,7 +86,7 @@ class _PartnerViewState extends State<PartnerView> {
   }
 
   Widget _content(BuildContext context, Turn? turn) {
-    final before = widget.controller.session?.book.fullCardBefore(turn)?.translation ?? '';
+    final full = widget.controller.session?.book.fullCardBefore(turn), before = full?.translation ?? '';
     final working = turn?.awaitingTranslation ?? true;
     final big = '${turn?.translation ?? ''}${working ? '…' : ''}';
     final size = big.runes.length < 16 ? 52.0 : (big.runes.length < 48 ? 40.0 : 30.0);
@@ -98,7 +98,7 @@ class _PartnerViewState extends State<PartnerView> {
       quarterTurns: _flipped ? 2 : 0,
       child: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(24), reverse: before.isNotEmpty, // the newest card stays in sight
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -106,6 +106,8 @@ class _PartnerViewState extends State<PartnerView> {
                 Text(before, key: const ValueKey('partner-before'), textAlign: TextAlign.center, style: TextStyle(
                     fontSize: 26 * scale, height: 1.3, color: skin.textSecondary, fontFamily: skin.headingFontFamily,
                     fontFamilyFallback: skin.headingFontFallback)),
+              for (final mark in full?.marks ?? const <TurnMark>[])
+                if (mark.partnerWarning case final warning?) Text(warning, style: red),
               Text(big, textAlign: TextAlign.center, style: TextStyle(fontSize: size * scale, height: 1.3,
                   color: skin.textPrimary, fontWeight: FontWeight.w700,
                   fontFamily: skin.headingFontFamily, fontFamilyFallback: skin.headingFontFallback)),

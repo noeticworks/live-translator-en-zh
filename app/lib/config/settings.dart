@@ -9,6 +9,7 @@ import 'keys.dart';
 enum EngineChoice {
   qwenLive('qwen_live', 'Qwen 3.8 LiveTranslate', 'Qwen 3.8', 'Alibaba · no VPN needed in China'),
   gemini4Live('gemini4_live', 'Gemini 4 Live Translate', 'Gemini 4', 'Google · global'),
+  openrouterLive('openrouter_live', 'OpenRouter Live', 'OpenRouter Live', 'three models: listen, translate, speak'),
   openrouterText('openrouter_text', 'OpenRouter Transcription', 'OpenRouter', 'text only, no voice',
       'OpenRouter transcription'),
   offlineDemo('offline_demo', 'Offline Demo', 'Demo', 'No network, no sound');
@@ -22,6 +23,7 @@ enum EngineChoice {
 extension EngineChoiceMeta on EngineChoice {
   static EngineChoice fromId(String? raw) => switch (raw?.trim().toLowerCase()) {
     'gemini4_live' || 'gemini4' || 'gemini' || 'gemini_live' => EngineChoice.gemini4Live,
+    'openrouter_live' => EngineChoice.openrouterLive,
     'openrouter_text' || 'openrouter' => EngineChoice.openrouterText,
     'offline_demo' || 'demo' || 'mock' => EngineChoice.offlineDemo,
     _ => EngineChoice.qwenLive,
@@ -32,7 +34,7 @@ extension EngineKeys on Keys {
   bool hasKeyFor(EngineChoice engine) => switch (engine) {
     EngineChoice.qwenLive => hasKey,
     EngineChoice.gemini4Live => hasGeminiKey,
-    EngineChoice.openrouterText => hasOpenRouterKey,
+    EngineChoice.openrouterLive || EngineChoice.openrouterText => hasOpenRouterKey,
     EngineChoice.offlineDemo => true,
   };
 }
@@ -314,6 +316,9 @@ class AppSettings {
     this.engine = EngineChoice.qwenLive,
     String? openrouterSttModel,
     String? openrouterTranslatorModel,
+    String? openrouterListener,
+    String? openrouterVoice,
+    this.openrouterVoiceSpeed = 120,
     this.cloneSelfEnToZh = false,
     this.useEnrolledQwenVoice,
     this.copySelfOnGemini,
@@ -327,12 +332,16 @@ class AppSettings {
     this.outputDeviceId = '',
     this.saveSourceAudio = false,
     this.detectSpeakers = true,
-  }) : _sttModel = openrouterSttModel, _translatorModel = openrouterTranslatorModel;
+  }) : _sttModel = openrouterSttModel, _translatorModel = openrouterTranslatorModel,
+       _listener = openrouterListener, _voice = openrouterVoice;
 
   factory AppSettings.fromJson(Map<String, Object?> j) => AppSettings(
         engine: EngineChoiceMeta.fromId(j['engine']?.toString()),
         openrouterSttModel: j['openrouter_stt_model']?.toString(),
         openrouterTranslatorModel: j['openrouter_translator_model']?.toString(),
+        openrouterListener: j['openrouter_listener']?.toString(),
+        openrouterVoice: j['openrouter_voice']?.toString(),
+        openrouterVoiceSpeed: voiceSpeeds.keys.where((v) => v == j['openrouter_voice_speed']).firstOrNull ?? 120,
         cloneSelfEnToZh: j['clone_self_en_to_zh'] == true,
         useEnrolledQwenVoice: switch (j['use_enrolled_qwen_voice']) { bool selected => selected, _ => null },
         copySelfOnGemini: switch (j['copy_self_on_gemini']) { bool selected => selected, _ => null },
@@ -353,7 +362,13 @@ class AppSettings {
       );
 
   final EngineChoice engine;
-  final String? _sttModel, _translatorModel;
+  final String? _sttModel, _translatorModel, _listener, _voice;
+
+  /// How fast the live OpenRouter voice reads, in percent of normal.
+  static const voiceSpeeds = {100: 'Normal', 120: 'Fast', 135: 'Very fast'};
+  final int openrouterVoiceSpeed;
+  String get openrouterListener => OpenRouterTextModels.listenerOrDefault(_listener);
+  String get openrouterVoice => OpenRouterTextModels.voiceOrDefault(_voice);
   String get openrouterSttModel => OpenRouterTextModels.sttOrDefault(_sttModel);
   String get openrouterTranslatorModel => OpenRouterTextModels.translatorOrDefault(_translatorModel);
   final bool cloneSelfEnToZh;
@@ -380,6 +395,9 @@ class AppSettings {
         'engine': engine.id,
         'openrouter_stt_model': openrouterSttModel,
         'openrouter_translator_model': openrouterTranslatorModel,
+        'openrouter_listener': openrouterListener,
+        'openrouter_voice': openrouterVoice,
+        'openrouter_voice_speed': openrouterVoiceSpeed,
         'clone_self_en_to_zh': cloneSelfEnToZh,
         'use_enrolled_qwen_voice': ?useEnrolledQwenVoice,
         'copy_self_on_gemini': ?copySelfOnGemini,
@@ -401,6 +419,9 @@ class AppSettings {
     EngineChoice? engine,
     String? openrouterSttModel,
     String? openrouterTranslatorModel,
+    String? openrouterListener,
+    String? openrouterVoice,
+    int? openrouterVoiceSpeed,
     bool? cloneSelfEnToZh,
     bool? useEnrolledQwenVoice,
     bool? copySelfOnGemini,
@@ -419,6 +440,9 @@ class AppSettings {
         engine: engine ?? this.engine,
         openrouterSttModel: openrouterSttModel ?? this.openrouterSttModel,
         openrouterTranslatorModel: openrouterTranslatorModel ?? this.openrouterTranslatorModel,
+        openrouterListener: openrouterListener ?? this.openrouterListener,
+        openrouterVoice: openrouterVoice ?? this.openrouterVoice,
+        openrouterVoiceSpeed: openrouterVoiceSpeed ?? this.openrouterVoiceSpeed,
         cloneSelfEnToZh: cloneSelfEnToZh ?? this.cloneSelfEnToZh,
         useEnrolledQwenVoice: useEnrolledQwenVoice ?? this.useEnrolledQwenVoice,
         copySelfOnGemini: copySelfOnGemini ?? this.copySelfOnGemini,

@@ -15,7 +15,7 @@ import 'package:live_translator/pipeline/language.dart';
 import 'package:live_translator/pipeline/session.dart';
 import 'package:live_translator/pipeline/stages.dart';
 import 'package:live_translator/pipeline/turns.dart';
-import 'package:live_translator/providers/openrouter/clef_decision.dart';
+import 'fakes/clef_decision.dart';
 import 'package:live_translator/providers/paired_live.dart';
 import 'package:live_translator/providers/transport.dart';
 import 'package:live_translator/store/export.dart';

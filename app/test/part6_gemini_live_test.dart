@@ -638,7 +638,8 @@ void main() {
   test('Gemini selection persists, including legacy IDs, and needs just its own key', () {
     expect(EngineChoice.values.map((e) => e.label), [
       'Qwen 3.8 LiveTranslate (Alibaba · no VPN needed in China)', 'Gemini 4 Live Translate (Google · global)',
-      'OpenRouter transcription (text only, no voice)', 'Offline Demo (No network, no sound)']);
+      'OpenRouter Live (three models: listen, translate, speak)', 'OpenRouter transcription (text only, no voice)',
+      'Offline Demo (No network, no sound)']);
     expect((_engine.id, _engine.title, _engine.shortLabel), ('gemini4_live', _title, 'Gemini 4'));
     for (final id in ['gemini4_live', ' GEMINI4 ', 'Gemini', 'gemini_live']) {
       final s = AppSettings.fromJson({'engine': id});
@@ -646,9 +647,9 @@ void main() {
       expect(s.copyWith().toJson()['engine'], 'gemini4_live');
     }
     for (final (keys, expected) in [
-      (const Keys(geminiApiKey: 'fixture'), [false, true, false, true]),
-      (const Keys(apiKey: 'fixture'), [true, false, false, true]),
-      (const Keys(openrouterApiKey: 'fixture'), [false, false, true, true]),
+      (const Keys(geminiApiKey: 'fixture'), [false, true, false, false, true]),
+      (const Keys(apiKey: 'fixture'), [true, false, false, false, true]),
+      (const Keys(openrouterApiKey: 'fixture'), [false, false, true, true, true]),
     ]) {
       expect(EngineChoice.values.map(keys.hasKeyFor), expected);
     }

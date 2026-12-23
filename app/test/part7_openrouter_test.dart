@@ -31,8 +31,8 @@ import 'part5_voice_keys_test.dart' show press;
 
 const _engine = EngineChoice.openrouterText;
 const _title = 'OpenRouter Transcription', _label = 'OpenRouter transcription (text only, no voice)';
-const _stt = 'mistralai/voxtral-small-transcribe-3-0', _mt = 'anthropic/claude-haiku-5.5';
-const _zdr = 'fish-audio/transcribe-2-pro:free', _deepseek = 'deepseek/deepseek-v4.1-flash-1017';
+const _stt = 'mistralai/voxtral-small-transcribe-3-1', _mt = 'deepseek/deepseek-v4.1-flash-1214';
+const _zdr = 'fish-audio/transcribe-2-pro:free', _luna = 'openai/gpt-6-luna';
 const _key = 'fixture/router+key', _keys = Keys(openrouterApiKey: _key, geminiApiKey: 'fixture-google');
 const _sttUrl = 'https://openrouter.ai/api/v1/audio/transcriptions';
 const _mtUrl = 'https://openrouter.ai/api/v1/chat/completions';
@@ -126,11 +126,12 @@ Future<void> _pick(WidgetTester tester, String key, String label) async {
 }
 
 void main() {
-  test('four engine choices, validated saved models, old id and unrelated preference edits', () {
+  test('five engine choices, validated saved models, old id and unrelated preference edits', () {
     final store = SettingsStore(_fixtures().settings);
     expect(EngineChoice.values.map((e) => e.label), [
       'Qwen 3.8 LiveTranslate (Alibaba · no VPN needed in China)',
-      'Gemini 4 Live Translate (Google · global)', _label, 'Offline Demo (No network, no sound)',
+      'Gemini 4 Live Translate (Google · global)', 'OpenRouter Live (three models: listen, translate, speak)',
+      _label, 'Offline Demo (No network, no sound)',
     ]);
     expect((_engine.id, _engine.title, _engine.shortLabel), ('openrouter_text', _title, 'OpenRouter'));
     for (final id in ['openrouter_text', ' OpenRouter ']) {
@@ -139,18 +140,27 @@ void main() {
     expect(const Keys(apiKey: 'mock', geminiApiKey: 'mock').hasKeyFor(_engine), isFalse);
     expect(const Keys(openrouterApiKey: _key).hasKeyFor(_engine), isTrue);
     expect((store.load().openrouterSttModel, store.load().openrouterTranslatorModel), (_stt, _mt));
-    store.save(store.load().copyWith(engine: _engine, openrouterSttModel: _zdr, openrouterTranslatorModel: _deepseek));
+    store.save(store.load().copyWith(engine: _engine, openrouterSttModel: _zdr, openrouterTranslatorModel: _luna));
     final json = store.load().copyWith(saveSourceAudio: false).toJson();
     expect([json['engine'], json['openrouter_stt_model'], json['openrouter_translator_model']],
-        ['openrouter_text', _zdr, _deepseek]);
+        ['openrouter_text', _zdr, _luna]);
     final unknown = AppSettings.fromJson({'openrouter_stt_model': 'retired', 'openrouter_translator_model': 19});
     expect((unknown.openrouterSttModel, unknown.openrouterTranslatorModel), (_stt, _mt));
     expect(OpenRouterTextModels.stt.map((m) => (m.id, m.needsZdrOff)), [
-      (_stt, false), ('microsoft/mai-transcribe-2.5', false), ('elevenlabs/scribe-v2', false),
+      (_stt, false), ('inworld/inworld-stt-1.5', false),
+      ('microsoft/mai-transcribe-2.5', false), ('elevenlabs/scribe-v2', false),
       ('qwen/qwen3-asr-1.7b', false), (_zdr, true), ('openai/gpt-transcribe', true),
       ('google/gemini-3.5-transcribe', true), ('x-ai/grok-stt-2.0', true),
     ]);
-    expect(OpenRouterTextModels.translators.map((m) => m.id), [_mt, 'xiaomi/mimo-v2.6-flash', _deepseek]);
+    const off = {'enabled': false};
+    expect({for (final m in OpenRouterTextModels.translators) m.id: m.reasoning}, {
+      _mt: off, 'google/gemini-helium': {'effort': 'minimal'}, 'anthropic/claude-sonnet-5.6': {'effort': 'low'},
+      _luna: off, 'xiaomi/mimo-v2.6-flash': off, 'anthropic/claude-haiku-5.5': null,
+    });
+    // A choice saved by an older build moves to the newer version of the same model.
+    final older = AppSettings.fromJson({'openrouter_stt_model': 'mistralai/voxtral-small-transcribe-3-0',
+        'openrouter_translator_model': 'deepseek/deepseek-v4.1-flash-1017'});
+    expect((older.openrouterSttModel, older.openrouterTranslatorModel), (_stt, _mt));
   });
 
   test('quiet and clicks are ignored; pre-roll, trimmed tail and a partial packet keep their exact sample indices', () {
@@ -344,6 +354,7 @@ void main() {
       expect(r.headers['Accept-Encoding'], 'identity');
       expect([body['model'], body['stream'], body['temperature'], body['max_tokens'], body['stop']],
           [_mt, true, 0, 600, ['\n\n']]);
+      expect(body['reasoning'], {'enabled': false});
       final messages = body['messages'] as List<Object?>;
       expect(messages.last, {'role': 'user', 'content': _request(lang).text});
       final prompt = (messages.first as Map<String, Object?>)['content'] as String;
@@ -360,13 +371,16 @@ void main() {
   }
 
   test('the translator falls back before text and keeps the same model after the first token', () async {
-    for (final (chosen, backup, status) in [(_deepseek, _mt, 404), (_mt, 'xiaomi/mimo-v2.6-flash', 503)]) {
+    for (final (chosen, backup, status) in [(_luna, _mt, 404), (_mt, _luna, 503),
+        ('anthropic/claude-haiku-5.5', _mt, 503)]) {
       final http = FakeHttp((r) => r.json['model'] == chosen ? answer(status, ['data policy']) :
           answer(200, [_word('再见'), _done]));
       final set = _stages(http, mt: chosen);
       final result = await set.translator.translate(_request()).last;
       expect((result.text, result.whole), ('再见', true));
       expect(http.requests.map((r) => r.json['model']), [chosen, backup]);
+      // Each request carries the setting of the model it goes to; Haiku does not think unless asked, so none is sent.
+      expect([for (final r in http.requests) r.json.containsKey('reasoning')], [!chosen.contains('haiku'), true]);
       set.close();
     }
     final http = FakeHttp((_) => answer(200, [_word('前半句'), _event({'error': {'code': 500, 'message': _key}})]));
@@ -392,10 +406,12 @@ void main() {
         a.elapse(const Duration(seconds: 1));
       }
       expect(words, ['Hello']);
-      expect(slow.hasListener, isFalse);
       set.translator.translate(_request()).listen((_) {});
       a.flushMicrotasks();
-      expect(http.requests.map((r) => r.json['model']), [_mt, 'xiaomi/mimo-v2.6-flash', _mt]);
+      expect(http.requests.map((r) => r.json['model']), [_mt, _luna, _mt]);
+      a.elapse(const Duration(seconds: 13)); // the unused answer is read on, for its connection, 20 s at the most
+      expect(slow.hasListener, isFalse);
+      expect(words, ['Hello']);
       set.close();
     });
   });
@@ -718,8 +734,8 @@ void main() {
       await _pick(tester, 'transcribe-stt-picker', 'Fish Audio Transcribe 2 Pro (free)');
       final warning = find.textContaining('zero data retention is off');
       expect(tester.widget<Text>(warning).style!.color, AppTheme.of(tester.element(warning)).accentWarn);
-      await _pick(tester, 'transcribe-translator-picker', 'DeepSeek v4.1 Flash');
-      expect(find.text('First word in 1.8 to 2.7 s. Cheapest.'), findsOneWidget);
+      await _pick(tester, 'transcribe-translator-picker', 'GPT-6 Luna');
+      expect(find.textContaining('Natural wording'), findsOneWidget);
       c.setOtherSpeakerConsent(true);
       await tester.pump();
       expect(keyed('other-speaker-consent-switch'), findsNothing);
@@ -734,11 +750,11 @@ void main() {
       final next = load();
       addTearDown(next.dispose);
       expect((next.settings.engine, next.settings.openrouterSttModel, next.settings.openrouterTranslatorModel),
-          (_engine, _zdr, _deepseek));
+          (_engine, _zdr, _luna));
       next.saveKeys((k) => k.saveProfile(clearAlibaba: true, openrouterApiKey: _key));
       await tester.pumpWidget(LiveTranslatorApp(controller: next));
       expect(find.descendant(of: home, matching: find.text(homeTitle)), findsOneWidget);
-      expect(find.descendant(of: home, matching: find.text('$_zdr + $_deepseek · text only')),
+      expect(find.descendant(of: home, matching: find.text('$_zdr + $_luna · text only')),
           size.width >= 820 ? findsOneWidget : findsNothing);
       await press(tester, keyed('start-stop'));
       expect((next.session!.mode, mic.starts), ('live', 1));

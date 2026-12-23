@@ -344,7 +344,8 @@ void main() {
     final c = controllerFor(t);
     await t.pumpWidget(LiveTranslatorApp(controller: c));
     for (final (engine, title) in [(EngineChoice.qwenLive, 'Qwen 3.8'), (EngineChoice.gemini4Live, 'Gemini 4'),
-        (EngineChoice.openrouterText, 'OpenRouter'), (EngineChoice.offlineDemo, 'Offline Demo')]) {
+        (EngineChoice.openrouterLive, 'OpenRouter Live'), (EngineChoice.openrouterText, 'OpenRouter'),
+        (EngineChoice.offlineDemo, 'Offline Demo')]) {
       c.setEngine(engine);
       await t.pump();
       expect(t.widget<Text>(keyed('strip-engine-title')).data, title);

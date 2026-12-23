@@ -290,7 +290,7 @@ void main() {
       a.elapse(const Duration(milliseconds: 200));
       _expectVoice(w.to('en'), 'default', 'once');
       expect(w.to('en').audioBytes, 0, reason: 'no pre-consent speech is sent on grant');
-      c.setCloneFrequency('always');
+      c.saveSettings(c.settings.copyWith(cloneFrequency: 'always'));
       a.elapse(const Duration(milliseconds: 200));
       _expectVoice(w.to('en'), 'default', 'always');
       mic.away = false;

@@ -33,6 +33,12 @@ CallStages liveStages(Keys keys, AppSettings s,
     return (recognizer: set.recognizer, translator: set.translator, voice: set.voice,
         prices: set.prices, setup: set.setup, close: set.close);
   }
+  if (s.engine == EngineChoice.openrouterLive) {
+    final set = OpenRouterLiveSet(keys, listener: s.openrouterListener, translatorModel: s.openrouterTranslatorModel,
+        voiceModel: s.openrouterVoice, voiceSpeed: s.openrouterVoiceSpeed / 100, http: http, open: open);
+    return (recognizer: set.recognizer, translator: set.translator, voice: set.voice,
+        prices: set.prices, setup: set.setup, close: set.close);
+  }
   if (s.engine == EngineChoice.gemini4Live) {
     final set = GeminiLiveSet(keys, voicePolicy: VoicePolicy.fromProfile(keys, s), open: open);
     return (recognizer: set, translator: set.translator, voice: set.voice,

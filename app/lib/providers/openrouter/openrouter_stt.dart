@@ -26,7 +26,9 @@ class _Job {
 
 /// One microphone feeds one local segmenter. Live clips and pinned re-hearings share two recognition slots.
 class OpenRouterStt implements TimedRecognizer, ModelFallbackStage, ReportingStage, AutoRehearer {
-  OpenRouterStt(this._api, String model, this.deadlines) : model = OpenRouterTextModels.sttOrDefault(model);
+  OpenRouterStt(this._api, String model, this.deadlines)
+      : model = OpenRouterTextModels.isTyped(model) ? OpenRouterTextModels.wire(model) :
+            OpenRouterTextModels.sttOrDefault(model);
   final OpenRouterHttp _api;
   final String model;
   @override
@@ -43,11 +45,11 @@ class OpenRouterStt implements TimedRecognizer, ModelFallbackStage, ReportingSta
   _Connection? _connection;
 
   @override
-  Future<RecognizerConnection> connect({required int firstSample}) async {
+  Future<RecognizerConnection> connect({required int firstSample, Duration? standIn}) async {
     if (_refusal case final refusal?) throw refusal;
     if (_api.closed) throw _api.error('OpenRouter recognition closed');
     unawaited(_connection?.close());
-    return _connection = _Connection(this, firstSample);
+    return _connection = _Connection(this, firstSample, standIn);
   }
 
   @override
@@ -143,17 +145,32 @@ class _Delivery {
 }
 
 class _Connection implements DrainingRecognizerConnection, InterleavedRecognizerConnection {
-  _Connection(this.stt, int firstSample) {
-    _segmenter = UtteranceSegmenter(firstSample: firstSample, onUtterance: _submit,
-        onSpeechStart: () => _events.add(SpeechIndicator(startSample: _segmenter.startSample)),
-        onSpeechDiscarded: (start) => _events.add(SpeechIndicator(startSample: start, listening: false)));
+  _Connection(this.stt, int firstSample, Duration? standIn) {
+    _segmenter = UtteranceSegmenter(firstSample: firstSample, onUtterance: _submit, onSpeechStart: () {
+      _speaking = true;
+      _events.add(SpeechIndicator(startSample: _segmenter.startSample));
+    }, onSpeechDiscarded: (start) {
+      _speaking = false;
+      _events.add(SpeechIndicator(startSample: start, listening: false));
+      _stepAside();
+    });
+    if (standIn != null) _standIn = Timer(standIn, _stepAside);
   }
+
+  /// It stands in for a live listener: when its time is over and nobody speaks, the live one is tried again.
+  Timer? _standIn;
+  void _stepAside() {
+    if (_closed || _draining || _speaking || _order.isNotEmpty || (_standIn?.isActive ?? true)) return;
+    _events.add(const ConnectionClosed('the live listener is tried again'));
+    unawaited(close());
+  }
+
   final OpenRouterStt stt;
   late final UtteranceSegmenter _segmenter;
   final _events = StreamController<RecognizerEvent>();
   final _order = Queue<_Delivery>();
   Timer? _orderGrace;
-  bool _draining = false, _closed = false;
+  bool _draining = false, _closed = false, _speaking = false;
 
   @override
   Stream<RecognizerEvent> get events => _events.stream;
@@ -167,6 +184,7 @@ class _Connection implements DrainingRecognizerConnection, InterleavedRecognizer
   void commit() { if (!_closed) _segmenter.flush(); }
 
   void _submit(Utterance u) {
+    _speaking = false;
     if (_order.length >= OpenRouterStt.maxConcurrent + OpenRouterStt._maxQueued) {
       // Keep a single lost span behind the older finals, without retaining the overflow audio.
       if (_order.last.job != null) _order.add(_Delivery(null));
@@ -207,6 +225,7 @@ class _Connection implements DrainingRecognizerConnection, InterleavedRecognizer
       _orderGrace = null;
     }
     if (_draining && _order.isEmpty) unawaited(close());
+    _stepAside();
   }
 
   @override
@@ -226,6 +245,7 @@ class _Connection implements DrainingRecognizerConnection, InterleavedRecognizer
   Future<void> close() {
     if (!_closed) {
       _closed = true;
+      _standIn?.cancel();
       _orderGrace?.cancel();
       stt._connection = null;
       _segmenter.reset();

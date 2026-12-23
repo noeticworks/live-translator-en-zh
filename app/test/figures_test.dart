@@ -95,6 +95,10 @@ void main() {
     expect(read('百分之三十'), '30%');
     expect(read('他一米八'), '1.8 m');
     expect(read('1,250.5 kg'), '1250.5 kg');
+    expect([for (final t in ['Use .5 mm.', 'It is \$.75', '.5 million yuan', '完成了.5']) read(t)],
+        ['0.5 mm', '0.75 USD', '500000 CNY', '5']);
+    expect(checkFigures('Use .5 mm.', '用5毫米。').differ, isTrue);
+    expect(checkFigures('Use .5 mm.', '用0.5毫米。').differ, isFalse);
     expect(read('下午三点半'), '15:30');
     expect(read('at least 20 units'), '>=20');
     expect(checkFigures('We need 48 yuan.', '我们需要四十八块。').differ, isFalse);

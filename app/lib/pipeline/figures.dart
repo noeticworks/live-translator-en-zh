@@ -156,7 +156,7 @@ final _weekdays = 'monday tuesday wednesday thursday friday saturday sunday'.spl
 
 /// Words with a numeral in them that are not figures: names, 唯一 (only), 十分 (very).
 final _notFigures = RegExp(r'四川|三星|三亚|三峡|三国|九江|十堰|五粮液|八宝粥|唯一|统一|单一|逐一|(?<![点\d零〇一二两三四五六七八九十])十分(?![钟之钱])');
-final _arabic = RegExp(r'\d{1,3}(?:,\d{3})+(?!\d)(?:\.\d+)?|\d+(?:\.\d+)?');
+final _arabic = RegExp(r'\d{1,3}(?:,\d{3})+(?!\d)(?:\.\d+)?|\d+(?:\.\d+)?|(?<![^\s$¥€£(-])\.\d+'); // .5 is 0.5
 final _word = RegExp(r"[a-z]+(?:'[a-z]+)?");
 final _gap = RegExp(r'[ \-]*,?[ \-]*');
 final _list = RegExp(r'[0-9零〇一二两三四五六七八九](?:\s*[、，,]\s*[0-9零〇一二三四五六七八九]'
@@ -193,6 +193,7 @@ final _unit = RegExp(r'\s*(?:(?<kg>kilograms?|kilos?|kgs?|千克|公斤)|(?<g>gr
 String _named(Match m) => (m as RegExpMatch).groupNames.firstWhere((n) => m.namedGroup(n) != null);
 int _zd(String c) => c == '〇' ? 0 : (c == '两' ? 2 : '零一二三四五六七八九'.indexOf(c));
 bool _digit(String c) => c.isNotEmpty && c.codeUnitAt(0) ^ 0x30 < 10;
+bool _arabicAt(String c) => c == '.' || _digit(c);
 int _dv(String c) => _digit(c) ? c.codeUnitAt(0) - 48 : _zd(c);
 bool _letter(String lo, int i) => i >= 0 && i < lo.length && lo.codeUnitAt(i) >= 97 && lo.codeUnitAt(i) <= 122;
 bool _han(String c) => c.isNotEmpty && c.codeUnitAt(0) >= 0x4E00 && c.codeUnitAt(0) <= 0x9FFF;
@@ -253,7 +254,7 @@ List<Figure> _chinese(String t, String lo, int i) {
   }
   final u = k == null ? null : _unit.matchAsPrefix(lo, k.end); // 半斤, 半个小时; 半天 is "a long while"
   if (u != null) return [Figure('measure', .5, i, u.end, unit: _named(u), soft: _named(u) == 'day')];
-  return _digit(t[i]) || _zd(t[i]) >= 0 || t[i] == '十' ? _number(t, lo, i) : const [];
+  return _arabicAt(t[i]) || _zd(t[i]) >= 0 || t[i] == '十' ? _number(t, lo, i) : const [];
 }
 
 List<Figure> _english(String t, String lo, int i) {
@@ -428,11 +429,11 @@ List<Figure> _number(String t, String lo, int i) {
     } else {
       final z = _zhInt(t, i);
       if (z == null) return const [];
-      (v, e, zh, one) = (z.$1, z.$2, !_digit(t[i]) || z.$3, t[i] == '一' && z.$2 == i + 1);
+      (v, e, zh, one) = (z.$1, z.$2, !_arabicAt(t[i]) || z.$3, t[i] == '一' && z.$2 == i + 1);
     }
     if (code != null) v = num.parse(code);
   }
-  final ar = _digit(t[i]) && code == null && !zh ? t.substring(i, e) : null;
+  final ar = _arabicAt(t[i]) && code == null && !zh ? t.substring(i, e) : null;
 
   // Before the number: 第, 百分之, a currency, a minus.
   final ordinal = t.substring(0, s).endsWith('第'), percent = t.substring(0, s).endsWith('百分之');

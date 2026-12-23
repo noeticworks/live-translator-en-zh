@@ -16,6 +16,7 @@ import 'device_check_summary.dart';
 import 'keys_tab.dart';
 import 'recording_usage.dart';
 import 'theme.dart';
+import 'typed_model_field.dart';
 
 Future<void> showSettingsSheet(BuildContext context, AppController controller, {int initialTab = 0}) =>
     Navigator.of(context).push(MaterialPageRoute<void>(
@@ -45,6 +46,7 @@ class _SettingsViewState extends State<SettingsView> {
   late List<(String, String)> _savedRows = [for (final e in c.glossary.entries) (e.key, e.value)];
   late final List<PlaybackDeviceInfo> _devices = c.isWindows ? c.outputDevices() : [];
   String? _smoothnessError, _engineError, _audioModeError;
+  final _typing = <OpenRouterPart>{}; // parts whose model is being typed in
   String? _glossaryMessage, _modelError, _audioError;
 
   @override
@@ -188,7 +190,6 @@ class _SettingsViewState extends State<SettingsView> {
   Widget _models(AppSkinPalette skin, BuildContext tabContext) {
     final s = c.settings;
     final active = c.running || c.stopping ? c.activeEngine : null;
-    final textOnly = s.engine == EngineChoice.openrouterText;
     final voiceEngine = active == EngineChoice.qwenLive || active == EngineChoice.gemini4Live ? active : s.engine;
     final showQwen = s.engine == EngineChoice.qwenLive || active == EngineChoice.qwenLive;
     final showGemini = s.engine == EngineChoice.gemini4Live || active == EngineChoice.gemini4Live;
@@ -269,7 +270,8 @@ class _SettingsViewState extends State<SettingsView> {
             onPressed: openKeys, child: const Text('Add the Google AI Studio key'))),
         if (voiceEngine == EngineChoice.gemini4Live) ..._consentControls(skin, menuWidth, gemini, gemini: true),
       ]),
-      if (textOnly) _openRouterCard(skin, menuWidth, openKeys),
+      if (s.engine == EngineChoice.openrouterLive || s.engine == EngineChoice.openrouterText)
+        _openRouterCard(skin, menuWidth, openKeys, live: s.engine == EngineChoice.openrouterLive),
       _infoCard(skin, 'Recordings', [
         RecordingUsage(controller: c),
         SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text("Record each call's microphone audio"),
@@ -297,23 +299,67 @@ class _SettingsViewState extends State<SettingsView> {
     ]);
   }
 
-  Widget _openRouterCard(AppSkinPalette skin, double? menuWidth, VoidCallback openKeys) {
+  Widget _openRouterCard(AppSkinPalette skin, double? menuWidth, VoidCallback openKeys, {required bool live}) {
     final s = c.settings;
+    const another = 'another';
     Widget picker(String key, String label, List<OpenRouterTextModel> models, OpenRouterTextModel chosen,
-        AppSettings Function(String id) select) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        AppSettings Function(String id) select, [OpenRouterPart? part]) {
+      final typing = part != null && (_typing.contains(part) || OpenRouterTextModels.isTyped(chosen.id));
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       InputDecorator(decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
-        child: DropdownButtonHideUnderline(child: DropdownButton<String>(key: ValueKey(key), value: chosen.id,
+        child: DropdownButtonHideUnderline(child: DropdownButton<String>(key: ValueKey(key),
+          value: typing ? another : chosen.id,
           isExpanded: true, isDense: false, itemHeight: null, menuWidth: menuWidth,
-          items: [for (final m in models) DropdownMenuItem(value: m.id, child: Text(m.label,
-              maxLines: 2, overflow: TextOverflow.ellipsis))],
-          onChanged: (id) { if (id != null) _modelsChanged(select(id)); },
+          items: [
+            for (final m in models) DropdownMenuItem(value: m.id, child: Text(m.label,
+                maxLines: 2, overflow: TextOverflow.ellipsis)),
+            if (part != null) const DropdownMenuItem(value: another, child: Text('Another OpenRouter model…')),
+          ],
+          onChanged: (id) {
+            if (id == another) return setState(() => _typing.add(part!));
+            _typing.remove(part);
+            if (id != null) _modelsChanged(select(id));
+          },
         )),
       ),
+      if (typing) TypedModelField(key: ValueKey('$key-typed'), part: part, choice: chosen.id,
+          onChosen: (choice) => _modelsChanged(select(choice))),
       Padding(padding: const EdgeInsets.only(top: 4, left: 2), child: Text(chosen.needsZdrOff
           ? '${chosen.note} It answers only when zero data retention is off for it in the '
               'OpenRouter account (openrouter.ai, Settings, Privacy).' : chosen.note,
           style: TextStyle(fontSize: 11, color: chosen.needsZdrOff ? skin.accentWarn : skin.textSecondary))),
-    ]);
+      ]);
+    }
+    final translates = picker('transcribe-translator-picker', 'Translates the text', OpenRouterTextModels.translators,
+        OpenRouterTextModels.translatorInfo(s.openrouterTranslatorModel),
+        (id) => s.copyWith(openrouterTranslatorModel: id), OpenRouterPart.translate);
+    final addKey = c.keys.hasOpenRouterKey ? null : Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+        onPressed: openKeys, icon: const Icon(Icons.key, size: 15), label: const Text('Add the OpenRouter key')));
+    final status = KeyStatusChip(saved: c.keys.hasOpenRouterKey);
+    if (live) {
+      return _infoCard(skin, 'OpenRouter Live (three models)', [
+        Text('One model listens and shows the words as they are spoken, one translates and one speaks. '
+            'All three run on your OpenRouter key. If one fails, a backup answers.',
+            style: TextStyle(fontSize: 12, color: skin.textSecondary, height: 1.35)),
+        const SizedBox(height: 14),
+        picker('live-listener-picker', 'Listens', OpenRouterTextModels.listeners,
+            OpenRouterTextModels.info(OpenRouterPart.listen, s.openrouterListener),
+            (id) => s.copyWith(openrouterListener: id), OpenRouterPart.listen),
+        const SizedBox(height: 16), translates, const SizedBox(height: 16),
+        picker('live-voice-picker', 'Speaks', OpenRouterTextModels.voices,
+            OpenRouterTextModels.info(OpenRouterPart.speak, s.openrouterVoice),
+            (id) => s.copyWith(openrouterVoice: id), OpenRouterPart.speak),
+        if (s.openrouterVoice != OpenRouterTextModels.noVoice) ...[
+          const SizedBox(height: 10), const Text('Reading speed'), const SizedBox(height: 4),
+          SegmentedButton<int>(key: const ValueKey('live-voice-speed'), showSelectedIcon: false,
+              segments: [for (final MapEntry(:key, :value) in AppSettings.voiceSpeeds.entries)
+                ButtonSegment(value: key, label: Text(value))],
+              selected: {s.openrouterVoiceSpeed},
+              onSelectionChanged: (v) => _modelsChanged(s.copyWith(openrouterVoiceSpeed: v.first))),
+        ],
+        ?addKey,
+      ], trailing: status);
+    }
     return _infoCard(skin, 'OpenRouter transcription (text only)', [
       Text('One model writes down each finished sentence and another translates it. Nothing is spoken. '
           'If a model fails, the default is tried once for that sentence. The default has a backup too.',
@@ -322,12 +368,8 @@ class _SettingsViewState extends State<SettingsView> {
       picker('transcribe-stt-picker', 'Writes down the speech', OpenRouterTextModels.stt,
           OpenRouterTextModels.sttInfo(s.openrouterSttModel), (id) => s.copyWith(openrouterSttModel: id)),
       const SizedBox(height: 16),
-      picker('transcribe-translator-picker', 'Translates the text', OpenRouterTextModels.translators,
-          OpenRouterTextModels.translatorInfo(s.openrouterTranslatorModel),
-          (id) => s.copyWith(openrouterTranslatorModel: id)),
-      if (!c.keys.hasOpenRouterKey) Align(alignment: Alignment.centerLeft, child: TextButton.icon(
-          onPressed: openKeys, icon: const Icon(Icons.key, size: 15), label: const Text('Add the OpenRouter key'))),
-    ], trailing: KeyStatusChip(saved: c.keys.hasOpenRouterKey));
+      translates, ?addKey,
+    ], trailing: status);
   }
 
   Future<void> _toggleConsent(bool enabled) async {

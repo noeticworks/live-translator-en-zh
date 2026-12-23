@@ -152,7 +152,8 @@ void main() {
   _pairedCases();
   _reliabilityCases();
   test('engine settings round-trip, old IDs and endpoint regions', () {
-    expect(EngineChoice.values, [_live, EngineChoice.gemini4Live, EngineChoice.openrouterText, _demo]);
+    expect(EngineChoice.values, [_live, EngineChoice.gemini4Live, EngineChoice.openrouterLive,
+        EngineChoice.openrouterText, _demo]);
     expect(const AppSettings().toJson()['engine'], 'qwen_live');
     for (final raw in [null, '', 'deleted', 'alibaba_chain']) {
       expect(AppSettings.fromJson({'engine': raw}).engine, _live);
