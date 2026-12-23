@@ -1,0 +1,6 @@
+{
+  "_comment": "Copy this file to keys.local.json and paste your Alibaba Model Studio key there (or enter it in Settings). keys.local.json is gitignored and never printed in logs. To use a keys file in another folder instead, let keys.local.json hold nothing but {\"keys_file\": \"C:/folder/keys.local.json\"}, with forward slashes: that file is only read, and a field you save here later counts before it. Do NOT use an Alibaba Token Plan key (sk-sp-...); use a standard pay-as-you-go Model Studio key.",
+  "dashscope_api_key": "",
+  "dashscope_region": "cn-beijing",
+  "dashscope_workspace_id": ""
+}
