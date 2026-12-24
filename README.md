@@ -1,4 +1,6 @@
-# Live Translator
+# Live Translator (by Noetic Works)
+
+> **Product Page & BYOK Cost Estimator:** [homershub.com/live-translator/](https://homershub.com/live-translator/) · **简体中文介绍与百炼配置:** [homershub.com/live-translator/zh/](https://homershub.com/live-translator/zh/) · **Setup Guide:** [BYOK EN–Mandarin Guide](https://homershub.com/live-translator/guides/byok-english-mandarin-voice-translator/)
 
 Real-time bidirectional **English ↔ Mandarin** speech translator for **Windows** and **Android**, built with Flutter and a lightweight native C++ audio mixer (`miniaudio` / WASAPI / AAudio).
 
@@ -9,13 +11,13 @@ Designed for long, natural conversations that do not stall or silently drop turn
 ## Highlights
 
 - **Multi-engine BYOK architecture (no backend server required):**
-  - **Qwen 3.8 LiveTranslate** (Alibaba Model Studio — default; low-latency direct speech-to-speech).
+  - **Qwen 3.8 LiveTranslate** (Alibaba Model Studio — default; low-latency direct speech-to-speech, works directly inside mainland China on `cn-beijing` / `dashscope.aliyuncs.com` without a VPN, or internationally on `ap-southeast-1` / `dashscope-intl.aliyuncs.com`).
   - **Gemini 4 Live Translate** (Google AI Studio — **experimental**: it opens two live connections and needs a steady upload of about 100 KB/s to Google; on a slow route many sentences time out).
   - **OpenRouter Live** (one key, three models that you choose separately: a live listener, a translator and a fast voice; any other OpenRouter model id can be typed in. **Experimental**: OpenRouter's live connection is an alpha service, and this engine has only been tried with synthetic clips).
   - **OpenRouter Transcription** (text-only mode with configurable STT and translation models).
   - **Offline Demo** (silent scripted conversation — works out of the box with no API key or microphone).
 - **Conversation-first audio routing:**
-  - **Stereo ear split** (Mandarin left, English right, or swapped) for headsets.
+  - **One language per ear (stereo split):** Mandarin in your left ear, English in your right (swappable) for headsets.
   - **Loudspeaker mode with Echo Guard** to prevent translating the app's own voice (**experimental**: covered by automated tests, not yet tried in real conversations; headphones are recommended).
   - **Both / You / Them** speaker direction and **Pace / Pause / Instant** playback modes.
   - **Native C++ audio engine (`local_audio_stream`):** owned Windows WASAPI capture with hardware endpoint detection and Android AAudio reroute safety.
@@ -76,7 +78,7 @@ If `app/android/key.properties` is present (including a symlink), Gradle validat
 
 ## Configuration, Privacy & Consent
 
-- **Keys stay on your device:** Enter keys inside **Settings → Keys** or copy `keys.example.json` to `keys.local.json` (gitignored). Do **not** use Alibaba Token Plan keys (`sk-sp-...`); use a standard pay-as-you-go Model Studio key. To use a keys file in another folder, let `keys.local.json` hold only `{"keys_file": "C:/folder/keys.local.json"}`; the app only reads that file.
+- **Keys stay on your device:** Enter keys inside **Settings → Keys** or copy `keys.example.json` to `keys.local.json` (gitignored). Do **not** use Alibaba Token Plan keys (`sk-sp-...`); use a standard pay-as-you-go Model Studio key matching your selected region (`cn-beijing` for mainland China vs `ap-southeast-1` internationally — keys are region-bound and not interchangeable). To use a keys file in another folder, let `keys.local.json` hold only `{"keys_file": "C:/folder/keys.local.json"}`; the app only reads that file.
 - **No telemetry:** The app only talks to the live translation provider you select while a conversation is active. Live translation sends speech or text to that provider — **obtain permission from other speakers before translating or enabling voice copying**.
 - **Microphone recording is OFF by default on fresh installs.** Text transcripts remain locally in History until you delete them. Saved audio (translated voice clips and optional 16 kHz microphone recordings) is automatically pruned after **14 days or 1.5 GB** (keeping the latest call).
 - **Voice cloning guardrails:** Partner voice copying is off by default and requires explicit per-conversation consent; revoking consent stops it immediately.
