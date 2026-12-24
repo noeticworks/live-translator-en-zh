@@ -1,6 +1,6 @@
 # Live Translator (by Noetic Works)
 
-> **Product Page & BYOK Cost Estimator:** [homershub.com/live-translator/](https://homershub.com/live-translator/) · **简体中文介绍与百炼配置:** [homershub.com/live-translator/zh/](https://homershub.com/live-translator/zh/) · **Setup Guide:** [BYOK EN–Mandarin Guide](https://homershub.com/live-translator/guides/byok-english-mandarin-voice-translator/)
+> **Product Page & BYOK Cost Estimator:** [homershub.com/live-translator/](https://homershub.com/live-translator/) · **Setup Guide:** [BYOK EN–Mandarin Guide](https://homershub.com/live-translator/guides/byok-english-mandarin-voice-translator/)
 
 Real-time bidirectional **English ↔ Mandarin** speech translator for **Windows** and **Android**, built with Flutter and a lightweight native C++ audio mixer (`miniaudio` / WASAPI / AAudio).
 
