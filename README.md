@@ -2,9 +2,21 @@
 
 > **Product Page & BYOK Cost Estimator:** [homershub.com/live-translator/](https://homershub.com/live-translator/) · **Setup Guide:** [BYOK EN–Mandarin Guide](https://homershub.com/live-translator/guides/byok-english-mandarin-voice-translator/)
 
-Real-time bidirectional **English ↔ Mandarin** speech translator for **Windows** and **Android**, built with Flutter and a lightweight native C++ audio mixer (`miniaudio` / WASAPI / AAudio).
+**One open client, any speech API.** Live Translator is an open-source (MIT) client for live two-way voice translation on **Windows** and **Android**, built with Flutter and a lightweight native C++ audio mixer (`miniaudio` / WASAPI / AAudio). The app handles the microphone, one language per ear, turn-taking, the figure check and the history. The speech model comes from a provider you choose, with your own API key (BYOK).
 
-Designed for long, natural conversations that do not stall or silently drop turns: bring your own API keys (BYOK), try the built-in **Offline Demo** with zero keys, or build from source.
+**Scope of 0.8.0:** English ↔ Mandarin, with three providers built in (Alibaba Qwen, Google Gemini, OpenRouter). "Any speech API" is how the client is built, not a list of everything that already works: more provider adapters and more language pairs are open on the [roadmap](#roadmap), with no dates.
+
+Designed for long, natural conversations that do not stall or silently drop turns: try the built-in **Offline Demo** with zero keys, bring your own key, or build from source.
+
+## Can I try it without an API key?
+
+Yes. Open **Settings → Models**, choose **Offline Demo**, then return to the main screen and select **Start Offline Demo**. The demo shows a scripted exchange of ten lines as text: two greetings and a short order for a trade fair, each line with its translation. It uses no microphone, network, provider key or spoken audio. It cannot translate new speech offline.
+
+The lines are in the [demo script](app/lib/demo/demo.dart). They were written in advance and show the interface, not a live translation.
+
+## What changes in live mode?
+
+Choose an engine in **Settings → Models** and enter your own API key in **Settings → Keys**. Live translation requires an internet connection. The app saves your key as plain text in a local JSON file; keep this file private. The selected provider receives speech or text and may charge for use. Ask the other speaker for permission before starting. See [Configuration, Privacy & Consent](#configuration-privacy--consent) for transcript and audio storage.
 
 ---
 
@@ -22,19 +34,92 @@ Designed for long, natural conversations that do not stall or silently drop turn
   - **Both / You / Them** speaker direction and **Pace / Pause / Instant** playback modes.
   - **Native C++ audio engine (`local_audio_stream`):** owned Windows WASAPI capture with hardware endpoint detection and Android AAudio reroute safety.
 - **Built for real-world calls:**
-  - **On-device figure check** catches mismatched numbers/prices/times between heard speech and translation.
+  - **On-device figure check** flags possible differences in numbers, prices and times. Confirm important figures with the other speaker.
   - **On-device multi-speaker voice ID** (`Speaker A / B / ...`, editable labels, overlap indicator `2+ voices`) — local acoustic features only, never used for voice cloning.
   - **Live read-only History & search**, Markdown export, and custom **Glossary** for names and domain terms.
   - **Compact & thoroughly tested:** ~18k lines of Dart across `app/lib`, backed by 1,400+ deterministic fake-clock tests and native C++ mixer property tests.
 
 ---
 
+## One Client, Any Speech API
+
+A provider is one adapter. For a live conversation the app asks the selected adapter for three stages and runs the same pipeline around them, whichever provider is behind them:
+
+| Stage | Interface | What it does |
+| --- | --- | --- |
+| Recognizer | `Recognizer` | Streams speech in and returns the sentences it heard, in both languages. |
+| Translator | `Translator` | Translates one sentence as a stream of text, with figures written as digits. |
+| Voice | `Voice` | Speaks the translated text as audio (mono PCM16, 24 kHz). A text-only adapter uses `SilentVoice`. |
+
+The three travel together as one record, `CallStages` ([`app/lib/providers/call_stages.dart`](app/lib/providers/call_stages.dart)), with the adapter's prices, its setup record and a `close` function. The interfaces are in [`app/lib/pipeline/stages.dart`](app/lib/pipeline/stages.dart). Everything else, from the microphone to the history, does not know which provider is in use.
+
+| Built-in adapter | Folder | Engines in Settings |
+| --- | --- | --- |
+| Alibaba Model Studio | `app/lib/providers/alibaba/` | Qwen 3.8 LiveTranslate (default) |
+| Google AI Studio | `app/lib/providers/google/` | Gemini 4 Live Translate (experimental) |
+| OpenRouter | `app/lib/providers/openrouter/` | OpenRouter Live (experimental), OpenRouter Transcription (text only) |
+
+In an integrated speech-to-speech adapter (Qwen LiveTranslate, Gemini Live) one object is the recognizer and also hands out the translator and the voice, however many connections it opens behind them. OpenRouter Live lets you choose a listener, a translator and a voice model separately. OpenRouter Transcription uses a transcription model and a translator, with no spoken output.
+
+**Adding a provider today** is a code contribution, not a plug-in you drop in:
+
+1. Write the adapter under `app/lib/providers/<name>/` so that it returns a recognizer, a translator and a voice.
+2. Add its case to `liveStages()` in `app/lib/providers/call_stages.dart`. In `app/lib/config/settings.dart` add its entry to `EngineChoice`, its saved id to `EngineChoiceMeta.fromId` and its key check to `EngineKeys.hasKeyFor`.
+3. Add its key to `app/lib/config/keys.dart` and to the keys screen (`app/lib/ui/keys_tab.dart`).
+4. Cover it with tests that use the fakes in `app/test/fakes/`: the test suite calls no provider.
+
+**Measure a model without making a sound.** `tool/replay.dart` feeds a 16 kHz recording through a chosen set of stages at real speed, silently. It writes the call's journal and a timing table: for each sentence, how many milliseconds after the end of speech the final heard text, the first translated text and the first audio arrived, next to the heard text, the sentence's state and its cost. The translated text itself is not a column of the table.
+
+```sh
+cd app
+dart tool/replay.dart --wav RECORDING.wav
+```
+
+Run like this, every stage is a fake: nothing is sent and nothing is charged. The fake recognizer only marks where speech starts and stops and names the sentences `Sentence 1.`, `Sentence 2.` and so on. This run checks the pipeline and the output files on your recording. It does not measure a model.
+
+For scripted sentences, replay a manifest: a JSON file beside its clips (16 kHz PCM16 WAV) that gives, for each turn, the clip, its text and language (`en` or `zh`), the expected translation and the sample, counted from the start of the clip, where its speech ends.
+
+```json
+{
+  "turns": [
+    {
+      "file": "clip01.wav",
+      "source": "I would like to order 200 units.",
+      "source_language": "en",
+      "reference": "EXPECTED TRANSLATION",
+      "speech_end_frame": 41600
+    }
+  ]
+}
+```
+
+```sh
+dart tool/replay.dart --manifest CLIPS/manifest.json
+```
+
+The fake stages then replay those sentences and their expected translations, which shows the pipeline's own timing around your pauses. The repository ships no clips: record your own.
+
+To measure a model, name it with `--recognizer`, `--translator` or `--voice` and add `--live`; a model id is refused without it. `--live` switches on only the stages you name; every other stage stays a fake. So a live translator behind the fake recognizer on a plain recording is paid to translate `Sentence 1.`, and a live voice behind the fake translator speaks a stand-in text. To measure translation or voice on real sentences, use a manifest (the fake recognizer then hands on its sentences) or make the stages before it live as well. A live run is wired for the Alibaba stages today: it calls Model Studio with your key and costs money. Replay through the other adapters is not built yet. The options are listed at the top of [`app/tool/replay.dart`](app/tool/replay.dart).
+
+---
+
+## Roadmap
+
+No dates are promised. What is open:
+
+- **More provider adapters.** Three are built in. The client is built to take others; none is built in yet.
+- **More language pairs.** 0.8.0 translates English ↔ Mandarin only. The part that decides which language a sentence is in ([`app/lib/pipeline/language.dart`](app/lib/pipeline/language.dart)) is written for this pair; another pair needs that logic extended and tested on real conversations.
+- **Replay for every adapter**, so that a new model from any built-in provider can be measured the same way.
+- **A provider guide and a pull-request template**, so that the steps above stand in one page for vendors and contributors.
+
+---
+
 ## Download Ready Builds
 
-Prebuilt **Android (`arm64-v8a` APK)** and **Windows (`x64` portable `.zip`)** builds, when available, are on the repository's **Releases** page.
+[Release 0.8.0](https://github.com/noeticworks/live-translator-en-zh/releases/tag/v0.8.0) includes the Android arm64 APK, the Windows x64 portable ZIP and `SHA256SUMS.txt`. Compare your package with the checksum for its exact filename.
 
 1. **Windows:** Unzip the release archive and run `live_translator.exe`. If Windows reports a missing `MSVCP140.dll` or `VCRUNTIME140.dll`, install the Microsoft Visual C++ Redistributable (x64) first.
-2. **Android:** Install the release APK (`arm64-v8a`), grant microphone and notification permissions, and enter your provider API key in **Settings → Keys** (or try **Offline Demo** first).
+2. **Android:** Install the arm64 APK. Try **Offline Demo** first. When you choose live speech, review the microphone and notification requests and enter your provider key in **Settings → Keys**.
 
 > **Note:** This is an as-is open-source MIT project. There is no hosted cloud service, subscription, or SLA — you connect directly to the model provider(s) using your own API keys and pay their standard usage rates.
 
@@ -78,8 +163,8 @@ If `app/android/key.properties` is present (including a symlink), Gradle validat
 
 ## Configuration, Privacy & Consent
 
-- **Keys stay on your device:** Enter keys inside **Settings → Keys** or copy `keys.example.json` to `keys.local.json` (gitignored). Do **not** use Alibaba Token Plan keys (`sk-sp-...`); use a standard pay-as-you-go Model Studio key matching your selected region (`cn-beijing` for mainland China vs `ap-southeast-1` internationally — keys are region-bound and not interchangeable). To use a keys file in another folder, let `keys.local.json` hold only `{"keys_file": "C:/folder/keys.local.json"}`; the app only reads that file.
-- **No telemetry:** The app only talks to the live translation provider you select while a conversation is active. Live translation sends speech or text to that provider — **obtain permission from other speakers before translating or enabling voice copying**.
+- **Local key storage:** Keys are saved as plain text in a local file and are sent only to the provider they belong to. Enter keys inside **Settings → Keys** or copy `keys.example.json` to `keys.local.json` (gitignored). Do **not** use Alibaba Token Plan keys (`sk-sp-...`); use a standard pay-as-you-go Model Studio key matching your selected region (`cn-beijing` for mainland China vs `ap-southeast-1` internationally — keys are region-bound and not interchangeable). To use a keys file in another folder, let `keys.local.json` hold only `{"keys_file": "C:/folder/keys.local.json"}`; the app only reads that file.
+- **No telemetry:** The app only talks to the live translation provider you select while a conversation is active. Live translation sends speech or text to that provider, which may charge for use — **obtain permission from other speakers before translating or enabling voice copying**.
 - **Microphone recording is OFF by default on fresh installs.** Text transcripts remain locally in History until you delete them. Saved audio (translated voice clips and optional 16 kHz microphone recordings) is automatically pruned after **14 days or 1.5 GB** (keeping the latest call).
 - **Voice cloning guardrails:** Partner voice copying is off by default and requires explicit per-conversation consent; revoking consent stops it immediately.
 - **Keep private files out of Git:** `keys.local.json`, `settings.local.json`, `glossary.json`, `sessions/`, `recordings/`, `app/android/key.properties`, and `*.jks` / `*.keystore` are all gitignored.
