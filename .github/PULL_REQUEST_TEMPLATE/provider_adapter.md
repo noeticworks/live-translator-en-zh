@@ -24,9 +24,10 @@
 
 ## Size
 
-- Lines added to `app/lib`:
+- Issue in which the size was raised with the maintainer: #
+- Lines added to `app/lib` (and of those, to `app/lib/ui/`):
 - Largest adapter file (limit 400 lines):
-- [ ] I did not raise `libLimit` in `app/test/size_test.dart` (the maintainer decides that), or the maintainer asked me to in issue #
+- [ ] I did not raise `libLimit` in `app/test/size_test.dart` (the maintainer decides that), or the maintainer asked me to in the issue above
 
 ## Tests
 
@@ -34,6 +35,11 @@
 - [ ] Fixtures are recorded answers with every key, account id and personal text removed
 - Output of `flutter analyze --no-pub` (last lines):
 - Output of `flutter test --no-pub` (last lines):
+- [ ] Every test passes, or the only failure is `lib is within rule 7's limit` in `app/test/size_test.dart` while the limit is still open in the issue above
+
+## Prices
+
+- [ ] Prices are given only where the provider bills in CNY; every other model is `ModelPrice('model-id')` without a price
 
 ## What was tried, honestly
 
