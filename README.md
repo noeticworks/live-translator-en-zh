@@ -68,6 +68,8 @@ In an integrated speech-to-speech adapter (Qwen LiveTranslate, Gemini Live) one 
 3. Add its key to `app/lib/config/keys.dart` and to the keys screen (`app/lib/ui/keys_tab.dart`).
 4. Cover it with tests that use the fakes in `app/test/fakes/`: the test suite calls no provider.
 
+The contract of each stage, the size limits the test suite enforces and the pull-request template for an adapter are in [PROVIDERS.md](PROVIDERS.md).
+
 **Measure a model without making a sound.** `tool/replay.dart` feeds a 16 kHz recording through a chosen set of stages at real speed, silently. It writes the call's journal and a timing table: for each sentence, how many milliseconds after the end of speech the final heard text, the first translated text and the first audio arrived, next to the heard text, the sentence's state and its cost. The translated text itself is not a column of the table.
 
 ```sh
@@ -99,6 +101,8 @@ dart tool/replay.dart --manifest CLIPS/manifest.json
 
 The fake stages then replay those sentences and their expected translations, which shows the pipeline's own timing around your pauses. The repository ships no clips: record your own.
 
+Check this fake run against your script before any paid run: the number of sentences, their order and the `heard_text` column. The stand-in recognizer ends a sentence wherever the recording is quiet for 400 ms (`--eos-ms`), so a pause inside one clip makes two sentences and moves every later clip to the wrong line of the script; past the end of the script the lines read `Sentence 2.`, `Sentence 3.` and so on. The stand-in translator returns your `reference` only when the sentence it receives equals a `source` of the manifest exactly; otherwise it returns a placeholder. A paid stage translates or speaks whatever the stages before it hand on, wrong lines included.
+
 To measure a model, name it with `--recognizer`, `--translator` or `--voice` and add `--live`; a model id is refused without it. `--live` switches on only the stages you name; every other stage stays a fake. So a live translator behind the fake recognizer on a plain recording is paid to translate `Sentence 1.`, and a live voice behind the fake translator speaks a stand-in text. To measure translation or voice on real sentences, use a manifest (the fake recognizer then hands on its sentences) or make the stages before it live as well. A live run is wired for the Alibaba stages today: it calls Model Studio with your key and costs money. Replay through the other adapters is not built yet. The options are listed at the top of [`app/tool/replay.dart`](app/tool/replay.dart).
 
 ---
@@ -110,7 +114,7 @@ No dates are promised. What is open:
 - **More provider adapters.** Three are built in. The client is built to take others; none is built in yet.
 - **More language pairs.** 0.8.0 translates English ↔ Mandarin only. The part that decides which language a sentence is in ([`app/lib/pipeline/language.dart`](app/lib/pipeline/language.dart)) is written for this pair; another pair needs that logic extended and tested on real conversations.
 - **Replay for every adapter**, so that a new model from any built-in provider can be measured the same way.
-- **A provider guide and a pull-request template**, so that the steps above stand in one page for vendors and contributors.
+- **Room for a fourth adapter.** The test suite holds `app/lib` to 18,000 lines and 0.8.0 uses 17,999 of them ([PROVIDERS.md](PROVIDERS.md)); the limit has to be raised, or code moved out, before another adapter fits.
 
 ---
 
